@@ -4,6 +4,21 @@ import { Wallet, ArrowDownCircle, ArrowUpCircle, Users, CalendarCheck } from "lu
 
 const api = anyApi;
 
+function getSundayDateLabel(year: number, week: number) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const dayNum = jan4.getUTCDay() || 7;
+  const mondayWeek1 = new Date(jan4.getTime() - (dayNum - 1) * 86400000);
+  const sunday = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 86400000 + 6 * 86400000);
+
+  const dateStr = sunday.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `Ahad, ${dateStr}`;
+}
+
 export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { currentWeek: number; currentYear: number; absenLogs: any[] }) {
   const kas = useQuery(api.kas.getKasData, { year: currentYear, weekNumber: currentWeek });
 
@@ -58,7 +73,7 @@ export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { cu
               <div key={d._id} className="history-item">
                 <div>
                   <span className="history-name">{d.memberName}</span>
-                  <span className="cycle-tag">Pekan #{d.weekNumber}</span>
+                  <span className="cycle-tag">{getSundayDateLabel(d.year, d.weekNumber)}</span>
                 </div>
                 <span style={{ fontSize: "13px", fontWeight: 700, color: "#059669" }}>+Rp {d.amount.toLocaleString("id-ID")}</span>
               </div>
@@ -77,7 +92,7 @@ export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { cu
               <div key={e._id} className="history-item">
                 <div>
                   <div className="history-name">{e.title}</div>
-                  <div className="history-note">{new Date(e.timestamp).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</div>
+                  <div className="history-note">{new Date(e.timestamp).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</div>
                 </div>
                 <span style={{ fontSize: "13px", fontWeight: 700, color: "#dc2626" }}>-Rp {e.amount.toLocaleString("id-ID")}</span>
               </div>
