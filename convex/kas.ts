@@ -108,6 +108,7 @@ export const toggleDue = mutation({
     memberName: v.string(),
     year: v.number(),
     weekNumber: v.number(),
+    excludeFromCash: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     verifyAdmin(args.username, args.password);
@@ -121,11 +122,13 @@ export const toggleDue = mutation({
     if (found) {
       await ctx.db.delete(found._id);
     } else {
+      const dueAmount = args.excludeFromCash ? 0 : 10000;
+
       await ctx.db.insert("dues", {
         memberName: args.memberName,
         weekNumber: args.weekNumber,
         year: args.year,
-        amount: 10000,
+        amount: dueAmount,
         paidAt: Date.now(),
       });
 
