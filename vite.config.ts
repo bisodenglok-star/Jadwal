@@ -7,7 +7,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}']
+      },
       manifest: {
+        id: '/',
         name: 'Absensi Pekanan Tim',
         short_name: 'Absen Tim',
         description: 'Jadwal absensi bergilir 6 anggota',
@@ -16,15 +21,21 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
+        scope: '/',
         icons: [
           {
-            src: 'https://flaticon.com',
+            src: 'https://githubusercontent.com',
+            sizes: '72x72',
+            type: 'image/png'
+          },
+          {
+            src: 'https://wikimedia.org',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'https://flaticon.com',
+            src: 'https://wikimedia.org',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'
