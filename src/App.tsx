@@ -12,6 +12,7 @@ import {
   Calendar,
   BookmarkCheck,
   Lock,
+  AlertCircle,
 } from "lucide-react";
 import "./index.css";
 
@@ -46,6 +47,12 @@ function getCalendarWeek(timestamp: number) {
   return { weekNo, monthName };
 }
 
+function cleanErrorMessage(err: any) {
+  const msg = err?.message || "Terjadi kesalahan";
+  const match = msg.match(/Uncaught Error:\s*(.+?)(?:\n|at handler|$)/);
+  return match ? match[1].trim() : msg;
+}
+
 export default function App() {
   const data = useQuery(api.absensi.getDashboard);
   const initMembers = useMutation(api.absensi.initMembers);
@@ -56,6 +63,7 @@ export default function App() {
 
   const [note, setNote] = useState("");
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [popupMsg, setPopupMsg] = useState<string | null>(null);
 
   const now = Date.now();
   const todayWeek = getCalendarWeek(now);
@@ -114,7 +122,7 @@ export default function App() {
       await submitAbsen({ memberId, note: note.trim() || undefined });
       setNote("");
     } catch (err: any) {
-      alert(err.message);
+      setPopupMsg(cleanErrorMessage(err));
     } finally {
       setLoadingId(null);
     }
@@ -126,7 +134,7 @@ export default function App() {
     try {
       await cancelAbsen({ memberId });
     } catch (err: any) {
-      alert(err.message);
+      setPopupMsg(cleanErrorMessage(err));
     } finally {
       setLoadingId(null);
     }
@@ -138,7 +146,7 @@ export default function App() {
     try {
       await bookWeek({ memberId, targetWeek });
     } catch (err: any) {
-      alert(err.message);
+      setPopupMsg(cleanErrorMessage(err));
     } finally {
       setLoadingId(null);
     }
@@ -150,7 +158,7 @@ export default function App() {
     try {
       await cancelBook({ memberId });
     } catch (err: any) {
-      alert(err.message);
+      setPopupMsg(cleanErrorMessage(err));
     } finally {
       setLoadingId(null);
     }
@@ -158,6 +166,65 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {popupMsg && (
+        <div
+          onClick={() => setPopupMsg(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            backdropFilter: "blur(3px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "20px",
+            zIndex: 999,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "white",
+              borderRadius: "24px",
+              padding: "24px",
+              maxWidth: "340px",
+              width: "100%",
+              textAlign: "center",
+              boxShadow: "0 20px 35px rgba(0, 0, 0, 0.2)",
+            }}
+          >
+            <div
+              style={{
+                width: "48px",
+                height: "48px",
+                borderRadius: "16px",
+                background: "#fef3c7",
+                color: "#d97706",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 14px",
+              }}
+            >
+              <AlertCircle size={26} />
+            </div>
+            <h3 style={{ fontSize: "17px", fontWeight: 800, color: "#0f172a", marginBottom: "8px" }}>
+              Tidak Bisa Absen
+            </h3>
+            <p style={{ fontSize: "14px", color: "#475569", lineHeight: 1.5, marginBottom: "20px" }}>
+              {popupMsg}
+            </p>
+            <button
+              onClick={() => setPopupMsg(null)}
+              className="btn-absen"
+              style={{ width: "100%", padding: "12px", fontSize: "14px" }}
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
+
       <header className="header">
         <div>
           <h1>Absensi Pekanan</h1>
@@ -167,7 +234,6 @@ export default function App() {
         </div>
         <span className="cycle-badge">Putaran #{currentCycle}</span>
       </header>
-
       {data.isThisWeekDone && data.latestLog ? (
         <div className="banner done">
           <div className="banner-icon">
@@ -231,6 +297,7 @@ export default function App() {
           <div className="progress-bar-fill" style={{ width: `${progressPercent}%` }} />
         </div>
       </div>
+
       {!data.isThisWeekDone && (
         <div className="note-box">
           <input
