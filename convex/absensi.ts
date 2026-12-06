@@ -1,11 +1,10 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
-// Mengambil stempel waktu awal pekan (Senin 00:00 WIB) dari sebuah timestamp
 function getMondayStartWIB(timestamp: number) {
   const wibOffset = 7 * 60 * 60 * 1000;
   const d = new Date(timestamp + wibOffset);
-  const day = d.getUTCDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+  const day = d.getUTCDay();
   const diffToMonday = day === 0 ? 6 : day - 1;
   d.setUTCDate(d.getUTCDate() - diffToMonday);
   d.setUTCHours(0, 0, 0, 0);
@@ -18,7 +17,6 @@ export const getDashboard = query({
     const recentLogs = await ctx.db.query("logs").order("desc").take(12);
     const latestLog = recentLogs[0] || null;
 
-    // Cek apakah absen terakhir dilakukan pada pekan kalender yang sama (Senin - Minggu WIB)
     const currentMonday = getMondayStartWIB(Date.now());
     const isThisWeekDone = latestLog
       ? getMondayStartWIB(latestLog.timestamp) === currentMonday
@@ -69,6 +67,7 @@ export const submitAbsen = mutation({
     await ctx.db.patch(member._id, {
       hasAttendedInCycle: true,
       lastAttendedAt: now,
+      bookedForWeek: undefined,
     });
 
     const allMembers = await ctx.db.query("members").collect();
@@ -78,7 +77,7 @@ export const submitAbsen = mutation({
 
     if (isCycleComplete) {
       for (const m of allMembers) {
-        await ctx.db.patch(m._id, { hasAttendedInCycle: false });
+        await ctx.db.patch(m._id, { hasAttendedInCycle: false, bookedForWeek: undefined });
       }
     }
   },
@@ -102,5 +101,34 @@ export const cancelAbsen = mutation({
     if (lastMemberLog) {
       await ctx.db.delete(lastMemberLog._id);
     }
+  },
+});
+
+export const bookWeek = mutation({
+  args: {
+    memberId: v.id("members"),
+    targetWeek: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const allMembers = await ctx.db.query("members").collect();
+    const alreadyBooked = allMembers.find((m) => m.bookedForWeek === args.targetWeek);
+    if (alreadyBooked) {
+      throw new Error(`Pekan ke-${args.targetWeek} sudah diambil oleh ${alreadyBooked.name}!`);
+    }
+
+    await ctx.db.patch(args.memberId, {
+      bookedForWeek: args.targetWeek,
+    });
+  },
+});
+
+export const cancelBook = mutation({
+  args: {
+    memberId: v.id("members"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.memberId, {
+      bookedForWeek: undefined,
+    });
   },
 });
