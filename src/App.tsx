@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { anyApi } from "convex/server";
-import { CheckCircle2, Clock, UserCheck, Users, History, Sparkles, RotateCcw } from "lucide-react";
+import { CheckCircle2, Clock, UserCheck, Users, History, Sparkles, RotateCcw, Calendar } from "lucide-react";
 import "./index.css";
 
 const api = anyApi;
@@ -24,6 +24,18 @@ function getInitials(name: string) {
     .slice(0, 2);
 }
 
+// Hitung nomor pekan kalender (ISO Week 1 - 52/53)
+function getCalendarWeek(timestamp: number) {
+  const date = new Date(timestamp);
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const monthName = date.toLocaleDateString("id-ID", { month: "short", year: "numeric" });
+  return { weekNo, monthName };
+}
+
 export default function App() {
   const data = useQuery(api.absensi.getDashboard);
   const initMembers = useMutation(api.absensi.initMembers);
@@ -31,6 +43,8 @@ export default function App() {
   const cancelAbsen = useMutation(api.absensi.cancelAbsen);
   const [note, setNote] = useState("");
   const [loadingId, setLoadingId] = useState<string | null>(null);
+
+  const todayWeek = getCalendarWeek(Date.now());
 
   if (data === undefined) {
     return (
@@ -60,7 +74,7 @@ export default function App() {
   const currentCycle = Math.floor((data.recentLogs?.length || 0) / 6) + 1;
 
   const handleAbsen = async (memberId: any, name: string) => {
-    if (!confirm(`Konfirmasi absen pekan ini atas nama ${name}?`)) return;
+    if (!confirm(`Konfirmasi absen Pekan ke-${todayWeek.weekNo} atas nama ${name}?`)) return;
     setLoadingId(memberId);
     try {
       await submitAbsen({ memberId, note: note.trim() || undefined });
@@ -90,7 +104,9 @@ export default function App() {
       <header className="header">
         <div>
           <h1>Absensi Pekanan</h1>
-          <p>Putaran bergilir 6 anggota</p>
+          <p style={{ display: "flex", alignItems: "center", gap: "5px", marginTop: "4px", fontWeight: 600, color: "#059669" }}>
+            <Calendar size={14} /> Pekan ke-{todayWeek.weekNo} ({todayWeek.monthName})
+          </p>
         </div>
         <span className="cycle-badge">Putaran #{currentCycle}</span>
       </header>
@@ -102,7 +118,7 @@ export default function App() {
             <CheckCircle2 size={24} color="white" />
           </div>
           <div>
-            <h2>Pekan ini sudah aman!</h2>
+            <h2>Pekan ke-{todayWeek.weekNo} sudah aman!</h2>
             <p>
               Diisi oleh <strong>{data.latestLog.memberName}</strong> pada{" "}
               {new Date(data.latestLog.timestamp).toLocaleDateString("id-ID", {
@@ -120,7 +136,7 @@ export default function App() {
             <Clock size={24} color="white" />
           </div>
           <div>
-            <h2>Pekan ini belum ada absen</h2>
+            <h2>Pekan ke-{todayWeek.weekNo} belum ada absen</h2>
             <p>Silakan pilih salah satu anggota yang masih punya jatah di bawah ini.</p>
           </div>
         </div>
@@ -144,7 +160,7 @@ export default function App() {
         <input
           type="text"
           className="note-input"
-          placeholder="Tulis catatan opsional sebelum absen..."
+          placeholder={`Tulis catatan opsional Pekan ke-${todayWeek.weekNo}...`}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -215,23 +231,29 @@ export default function App() {
             <History size={14} color="#64748b" /> Riwayat Absensi
           </div>
           <div className="history-card">
-            {data.recentLogs.map((log: any) => (
-              <div key={log._id} className="history-item">
-                <div>
+            {data.recentLogs.map((log: any) => {
+              const logWeek = getCalendarWeek(log.timestamp);
+              return (
+                <div key={log._id} className="history-item">
                   <div>
-                    <span className="history-name">{log.memberName}</span>
-                    <span className="cycle-tag">Putaran #{log.cycleNumber}</span>
+                    <div>
+                      <span className="history-name">{log.memberName}</span>
+                      <span className="cycle-tag">Pekan ke-{logWeek.weekNo}</span>
+                      <span className="cycle-tag" style={{ marginLeft: "4px" }}>
+                        Putaran #{log.cycleNumber}
+                      </span>
+                    </div>
+                    {log.note && <div className="history-note">{log.note}</div>}
                   </div>
-                  {log.note && <div className="history-note">{log.note}</div>}
+                  <div className="history-date">
+                    {new Date(log.timestamp).toLocaleDateString("id-ID", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </div>
                 </div>
-                <div className="history-date">
-                  {new Date(log.timestamp).toLocaleDateString("id-ID", {
-                    day: "numeric",
-                    month: "short",
-                  })}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
