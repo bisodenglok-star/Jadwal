@@ -14,7 +14,8 @@ function getMondayStartWIB(timestamp: number) {
 export const getDashboard = query({
   handler: async (ctx) => {
     const members = await ctx.db.query("members").collect();
-    const recentLogs = await ctx.db.query("logs").order("desc").take(12);
+    // Ambil maksimal 18 riwayat terbaru (3 putaran penuh)
+    const recentLogs = await ctx.db.query("logs").order("desc").take(18);
     const latestLog = recentLogs[0] || null;
 
     const currentMonday = getMondayStartWIB(Date.now());
@@ -54,8 +55,13 @@ export const submitAbsen = mutation({
     }
 
     const now = Date.now();
-    const allLogs = await ctx.db.query("logs").collect();
-    const currentCycle = Math.floor(allLogs.length / 6) + 1;
+    const recentLogs = await ctx.db.query("logs").order("desc").take(18);
+    const allMembers = await ctx.db.query("members").collect();
+    const completedBefore = allMembers.filter((m) => m.hasAttendedInCycle).length;
+
+    // Hitung nomor putaran berdasarkan log terakhir agar tetap naik meski log lama dihapus
+    const lastCycle = recentLogs[0]?.cycleNumber || 1;
+    const currentCycle = completedBefore === 0 && recentLogs.length > 0 ? lastCycle + 1 : lastCycle;
 
     await ctx.db.insert("logs", {
       memberName: member.name,
@@ -70,7 +76,16 @@ export const submitAbsen = mutation({
       bookedForWeek: undefined,
     });
 
-    const allMembers = await ctx.db.query("members").collect();
+    // AUTO-CLEANUP: Hapus riwayat lama jika total lebih dari 18 catatan (3 putaran)
+    const allLogsAsc = await ctx.db.query("logs").order("asc").collect();
+    if (allLogsAsc.length > 18) {
+      const toDelete = allLogsAsc.slice(0, allLogsAsc.length - 18);
+      for (const oldLog of toDelete) {
+        await ctx.db.delete(oldLog._id);
+      }
+    }
+
+    // Cek apakah semua (6 orang) sudah lengkap di putaran ini
     const isCycleComplete = allMembers.every((m) =>
       m._id === member._id ? true : m.hasAttendedInCycle
     );
