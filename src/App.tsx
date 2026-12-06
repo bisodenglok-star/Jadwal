@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { anyApi } from "convex/server";
-import { CheckCircle2, Clock, UserCheck, Users, History, Sparkles } from "lucide-react";
+import { CheckCircle2, Clock, UserCheck, Users, History, Sparkles, RotateCcw } from "lucide-react";
 import "./index.css";
 
 const api = anyApi;
@@ -28,6 +28,7 @@ export default function App() {
   const data = useQuery(api.absensi.getDashboard);
   const initMembers = useMutation(api.absensi.initMembers);
   const submitAbsen = useMutation(api.absensi.submitAbsen);
+  const cancelAbsen = useMutation(api.absensi.cancelAbsen);
   const [note, setNote] = useState("");
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
@@ -64,6 +65,18 @@ export default function App() {
     try {
       await submitAbsen({ memberId, note: note.trim() || undefined });
       setNote("");
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const handleCancel = async (memberId: any, name: string) => {
+    if (!confirm(`Batalkan absen atas nama ${name}?`)) return;
+    setLoadingId(memberId);
+    try {
+      await cancelAbsen({ memberId });
     } catch (err: any) {
       alert(err.message);
     } finally {
@@ -157,9 +170,31 @@ export default function App() {
             </div>
 
             {m.hasAttendedInCycle ? (
-              <span className="badge-done">
-                <UserCheck size={14} /> Selesai
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <span className="badge-done">
+                  <UserCheck size={14} /> Selesai
+                </span>
+                <button
+                  disabled={loadingId === m._id}
+                  onClick={() => handleCancel(m._id, m.name)}
+                  title="Batalkan absen"
+                  style={{
+                    background: "#fee2e2",
+                    color: "#dc2626",
+                    border: "none",
+                    padding: "6px 8px",
+                    borderRadius: "10px",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "3px",
+                  }}
+                >
+                  <RotateCcw size={12} /> Batal
+                </button>
+              </div>
             ) : (
               <button
                 disabled={loadingId === m._id}
