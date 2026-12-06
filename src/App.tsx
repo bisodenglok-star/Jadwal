@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
-import { api } from "../convex/_generated/api";
+import { anyApi } from "convex/server";
+const api = anyApi;
 import { CheckCircle2, Clock, UserCheck, Users, History } from "lucide-react";
 
 export default function App() {
