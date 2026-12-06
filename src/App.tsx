@@ -1,8 +1,28 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { anyApi } from "convex/server";
+import { CheckCircle2, Clock, UserCheck, Users, History, Sparkles } from "lucide-react";
+import "./index.css";
+
 const api = anyApi;
-import { CheckCircle2, Clock, UserCheck, Users, History } from "lucide-react";
+
+const AVATAR_COLORS = [
+  "linear-gradient(135deg, #3b82f6, #2563eb)",
+  "linear-gradient(135deg, #8b5cf6, #7c3aed)",
+  "linear-gradient(135deg, #ec4899, #db2777)",
+  "linear-gradient(135deg, #10b981, #059669)",
+  "linear-gradient(135deg, #f59e0b, #d97706)",
+  "linear-gradient(135deg, #06b6d4, #0891b2)",
+];
+
+function getInitials(name: string) {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
 
 export default function App() {
   const data = useQuery(api.absensi.getDashboard);
@@ -12,26 +32,31 @@ export default function App() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
   if (data === undefined) {
-    return <div className="p-8 text-center text-slate-500">Memuat jadwal...</div>;
+    return (
+      <div className="app-container" style={{ textAlign: "center", paddingTop: "100px", color: "#64748b" }}>
+        Memuat jadwal tim...
+      </div>
+    );
   }
 
   if (data.members.length === 0) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
-        <Users className="w-12 h-12 text-emerald-600 mb-3" />
-        <h1 className="text-xl font-bold mb-2">Setup Awal Tim</h1>
-        <p className="text-sm text-slate-500 mb-6">
-          Klik tombol di bawah untuk memasukkan 6 anggota tim ke database.
+      <div className="app-container" style={{ textAlign: "center", paddingTop: "80px" }}>
+        <Users size={48} color="#059669" style={{ margin: "0 auto 16px" }} />
+        <h1 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "8px" }}>Setup Awal Tim</h1>
+        <p style={{ fontSize: "14px", color: "#64748b", marginBottom: "24px" }}>
+          Masukkan 6 anggota tim ke database untuk memulai putaran.
         </p>
-        <button
-          onClick={() => initMembers()}
-          className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-semibold shadow"
-        >
+        <button onClick={() => initMembers()} className="btn-absen" style={{ padding: "14px 28px", fontSize: "15px" }}>
           Mulai Data 6 Anggota
         </button>
       </div>
     );
   }
+
+  const completedCount = data.members.filter((m: any) => m.hasAttendedInCycle).length;
+  const progressPercent = Math.round((completedCount / data.members.length) * 100);
+  const currentCycle = Math.floor((data.recentLogs?.length || 0) / 6) + 1;
 
   const handleAbsen = async (memberId: any, name: string) => {
     if (!confirm(`Konfirmasi absen pekan ini atas nama ${name}?`)) return;
@@ -47,81 +72,99 @@ export default function App() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-4 pb-16 space-y-6">
-      <header className="pt-2">
-        <h1 className="text-2xl font-bold text-slate-900">Absensi Pekanan</h1>
-        <p className="text-sm text-slate-500">Putaran bergilir 6 anggota</p>
+    <div className="app-container">
+      {/* Header */}
+      <header className="header">
+        <div>
+          <h1>Absensi Pekanan</h1>
+          <p>Putaran bergilir 6 anggota</p>
+        </div>
+        <span className="cycle-badge">Putaran #{currentCycle}</span>
       </header>
 
-      {/* Banner Penanda Pekan Ini */}
+      {/* Banner Status Pekan Ini */}
       {data.isThisWeekDone && data.latestLog ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3">
-          <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="banner done">
+          <div className="banner-icon">
+            <CheckCircle2 size={24} color="white" />
+          </div>
           <div>
-            <p className="font-semibold text-emerald-900">Pekan ini sudah aman!</p>
-            <p className="text-sm text-emerald-700 mt-0.5">
+            <h2>Pekan ini sudah aman!</h2>
+            <p>
               Diisi oleh <strong>{data.latestLog.memberName}</strong> pada{" "}
               {new Date(data.latestLog.timestamp).toLocaleDateString("id-ID", {
                 weekday: "long",
                 day: "numeric",
                 month: "short",
               })}
+              .
             </p>
           </div>
         </div>
       ) : (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
-          <Clock className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+        <div className="banner pending">
+          <div className="banner-icon">
+            <Clock size={24} color="white" />
+          </div>
           <div>
-            <p className="font-semibold text-amber-900">Pekan ini belum ada absen</p>
-            <p className="text-sm text-amber-700 mt-0.5">
-              Silakan pilih salah satu anggota yang belum kebagian di bawah.
-            </p>
+            <h2>Pekan ini belum ada absen</h2>
+            <p>Silakan pilih salah satu anggota yang masih punya jatah di bawah ini.</p>
           </div>
         </div>
       )}
 
-      {/* Input Catatan Opsional */}
-      <div>
+      {/* Progress Putaran */}
+      <div className="progress-card">
+        <div className="progress-top">
+          <span>Progres Putaran 6 Pekan</span>
+          <span style={{ color: "#059669" }}>
+            {completedCount} / {data.members.length} Selesai
+          </span>
+        </div>
+        <div className="progress-bar-bg">
+          <div className="progress-bar-fill" style={{ width: `${progressPercent}%` }} />
+        </div>
+      </div>
+
+      {/* Input Catatan */}
+      <div className="note-box">
         <input
           type="text"
-          placeholder="Catatan opsional (misal: Minggu ke-2)..."
+          className="note-input"
+          placeholder="Tulis catatan opsional sebelum absen..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
         />
       </div>
 
       {/* Daftar 6 Anggota */}
-      <div className="space-y-2.5">
-        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">
-          Status Putaran Saat Ini
-        </h2>
-        {data.members.map((m) => (
-          <div
-            key={m._id}
-            className={`p-3.5 rounded-xl border flex items-center justify-between ${
-              m.hasAttendedInCycle
-                ? "bg-slate-100/70 border-slate-200 opacity-75"
-                : "bg-white border-slate-200 shadow-sm"
-            }`}
-          >
-            <div>
-              <p className="font-semibold text-slate-800">{m.name}</p>
-              <p className="text-xs text-slate-500">
-                {m.hasAttendedInCycle ? "Sudah kebagian di putaran ini" : "Belum absen di putaran ini"}
-              </p>
+      <div className="section-title">
+        <Sparkles size={14} color="#059669" /> Status Anggota Putaran Ini
+      </div>
+      <div className="member-list">
+        {data.members.map((m: any, idx: number) => (
+          <div key={m._id} className={`member-card ${m.hasAttendedInCycle ? "attended" : ""}`}>
+            <div className="member-info">
+              <div className="avatar" style={{ background: AVATAR_COLORS[idx % AVATAR_COLORS.length] }}>
+                {getInitials(m.name)}
+              </div>
+              <div>
+                <div className="member-name">{m.name}</div>
+                <div className="member-sub">
+                  {m.hasAttendedInCycle ? "Sudah kebagian di putaran ini" : "Menunggu giliran absen"}
+                </div>
+              </div>
             </div>
 
             {m.hasAttendedInCycle ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-                <UserCheck className="w-3.5 h-3.5" /> Selesai
+              <span className="badge-done">
+                <UserCheck size={14} /> Selesai
               </span>
             ) : (
               <button
                 disabled={loadingId === m._id}
                 onClick={() => handleAbsen(m._id, m.name)}
-                className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+                className="btn-absen"
               >
                 {loadingId === m._id ? "..." : "Absen"}
               </button>
@@ -132,26 +175,26 @@ export default function App() {
 
       {/* Riwayat Terakhir */}
       {data.recentLogs.length > 0 && (
-        <div className="space-y-2.5 pt-2">
-          <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-            <History className="w-4 h-4" /> Riwayat Absensi
-          </h2>
-          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-            {data.recentLogs.map((log) => (
-              <div key={log._id} className="p-3 flex justify-between items-center text-sm">
+        <div>
+          <div className="section-title">
+            <History size={14} color="#64748b" /> Riwayat Absensi
+          </div>
+          <div className="history-card">
+            {data.recentLogs.map((log: any) => (
+              <div key={log._id} className="history-item">
                 <div>
-                  <span className="font-medium text-slate-800">{log.memberName}</span>
-                  <span className="ml-2 text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                    Putaran #{log.cycleNumber}
-                  </span>
-                  {log.note && <p className="text-xs text-slate-500 mt-0.5">{log.note}</p>}
+                  <div>
+                    <span className="history-name">{log.memberName}</span>
+                    <span className="cycle-tag">Putaran #{log.cycleNumber}</span>
+                  </div>
+                  {log.note && <div className="history-note">{log.note}</div>}
                 </div>
-                <span className="text-xs text-slate-400">
+                <div className="history-date">
                   {new Date(log.timestamp).toLocaleDateString("id-ID", {
                     day: "numeric",
                     month: "short",
                   })}
-                </span>
+                </div>
               </div>
             ))}
           </div>
