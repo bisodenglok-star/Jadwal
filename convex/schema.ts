@@ -6,6 +6,7 @@ export default defineSchema({
     name: v.string(),
     hasAttendedInCycle: v.boolean(),
     lastAttendedAt: v.optional(v.number()),
+    bookedForWeek: v.optional(v.number()),
   }),
   logs: defineTable({
     memberName: v.string(),
