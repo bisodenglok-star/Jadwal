@@ -58,7 +58,6 @@ export default function App() {
 
   const now = Date.now();
   const todayWeek = getCalendarWeek(now);
-  const nextWeek = getCalendarWeek(now + 7 * 24 * 60 * 60 * 1000);
 
   if (data === undefined) {
     return (
@@ -84,11 +83,31 @@ export default function App() {
   }
 
   const completedCount = data.members.filter((m: any) => m.hasAttendedInCycle).length;
+  const remainingCount = data.members.length - completedCount;
   const progressPercent = Math.round((completedCount / data.members.length) * 100);
-  const currentCycle = Math.floor((data.recentLogs?.length || 0) / 6) + 1;
+
+  const lastLogCycle = data.recentLogs?.[0]?.cycleNumber || 1;
+  const currentCycle = completedCount === 0 && (data.recentLogs?.length || 0) > 0 ? lastLogCycle + 1 : lastLogCycle;
+
+  // Hitung daftar pekan mendatang yang bisa di-booking dalam sisa putaran ini
+  const startOffset = data.isThisWeekDone ? 1 : 0;
+  const upcomingWeeks: number[] = [];
+  for (let i = startOffset; i < startOffset + remainingCount; i++) {
+    upcomingWeeks.push(getCalendarWeek(now + i * 7 * 24 * 60 * 60 * 1000).weekNo);
+  }
+
+  // Cari pekan kosong berikutnya yang belum di-booking siapa pun
+  const bookedWeeksSet = new Set(
+    data.members.map((m: any) => m.bookedForWeek).filter((w: any) => typeof w === "number")
+  );
+  const nextAvailableWeek = upcomingWeeks.find((w) => !bookedWeeksSet.has(w));
+
+  // Daftar semua anggota yang sudah booking pekan mendatang (diurutkan berdasarkan nomor pekan)
+  const bookedList = data.members
+    .filter((m: any) => typeof m.bookedForWeek === "number" && !m.hasAttendedInCycle)
+    .sort((a: any, b: any) => a.bookedForWeek - b.bookedForWeek);
 
   const bookedThisWeek = data.members.find((m: any) => m.bookedForWeek === todayWeek.weekNo);
-  const bookedNextWeek = data.members.find((m: any) => m.bookedForWeek === nextWeek.weekNo);
 
   const handleAbsen = async (memberId: any, name: string) => {
     if (!confirm(`Konfirmasi absen Pekan ke-${todayWeek.weekNo} atas nama ${name}?`)) return;
@@ -184,7 +203,8 @@ export default function App() {
         </div>
       )}
 
-      {bookedNextWeek && (
+      {/* Daftar Jadwal Booking Mendatang (Multi-Pekan) */}
+      {bookedList.length > 0 && (
         <div
           style={{
             background: "#eff6ff",
@@ -193,37 +213,48 @@ export default function App() {
             padding: "13px 16px",
             marginBottom: "18px",
             display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
+            flexDirection: "column",
+            gap: "10px",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <BookmarkCheck size={20} color="#2563eb" />
-            <div>
-              <div style={{ fontSize: "13px", fontWeight: 700, color: "#1e3a8a" }}>
-                Jatah Pekan ke-{nextWeek.weekNo} (Depan)
-              </div>
-              <div style={{ fontSize: "12px", color: "#3b82f6" }}>
-                Sudah diambil oleh <strong>{bookedNextWeek.name}</strong>
-              </div>
-            </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", fontWeight: 800, color: "#1e3a8a", textTransform: "uppercase" }}>
+            <BookmarkCheck size={16} color="#2563eb" /> Jadwal Booking Terencana
           </div>
-          <button
-            disabled={loadingId === bookedNextWeek._id}
-            onClick={() => handleCancelBook(bookedNextWeek._id, bookedNextWeek.name)}
-            style={{
-              background: "white",
-              color: "#dc2626",
-              border: "1px solid #fecaca",
-              padding: "5px 9px",
-              borderRadius: "8px",
-              fontSize: "11px",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            Batal
-          </button>
+          {bookedList.map((b: any) => (
+            <div
+              key={b._id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "white",
+                padding: "8px 12px",
+                borderRadius: "10px",
+                border: "1px solid #dbeafe",
+              }}
+            >
+              <div style={{ fontSize: "13px", color: "#1e293b" }}>
+                <span style={{ fontWeight: 700, color: "#2563eb" }}>Pekan #{b.bookedForWeek}</span> —{" "}
+                <strong>{b.name}</strong>
+              </div>
+              <button
+                disabled={loadingId === b._id}
+                onClick={() => handleCancelBook(b._id, b.name)}
+                style={{
+                  background: "#fef2f2",
+                  color: "#dc2626",
+                  border: "1px solid #fecaca",
+                  padding: "4px 8px",
+                  borderRadius: "7px",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Batal
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -254,7 +285,7 @@ export default function App() {
       </div>
       <div className="member-list">
         {data.members.map((m: any, idx: number) => {
-          const isBookedForNext = m.bookedForWeek === nextWeek.weekNo;
+          const hasBooked = typeof m.bookedForWeek === "number";
           const isBookedForNow = m.bookedForWeek === todayWeek.weekNo;
 
           return (
@@ -264,42 +295,28 @@ export default function App() {
                   {getInitials(m.name)}
                 </div>
                 <div>
-                  <div className="member-name" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <div className="member-name" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     {m.name}
-                    {isBookedForNow && (
+                    {hasBooked && (
                       <span
                         style={{
                           fontSize: "10px",
-                          background: "#fef3c7",
-                          color: "#b45309",
+                          background: isBookedForNow ? "#fef3c7" : "#dbeafe",
+                          color: isBookedForNow ? "#b45309" : "#1d4ed8",
                           padding: "2px 6px",
                           borderRadius: "6px",
                           fontWeight: 700,
                         }}
                       >
-                        Jatah Pekan Ini
-                      </span>
-                    )}
-                    {isBookedForNext && (
-                      <span
-                        style={{
-                          fontSize: "10px",
-                          background: "#dbeafe",
-                          color: "#1d4ed8",
-                          padding: "2px 6px",
-                          borderRadius: "6px",
-                          fontWeight: 700,
-                        }}
-                      >
-                        Booking Pekan #{nextWeek.weekNo}
+                        {isBookedForNow ? "Jatah Pekan Ini" : `Booking Pekan #${m.bookedForWeek}`}
                       </span>
                     )}
                   </div>
                   <div className="member-sub">
                     {m.hasAttendedInCycle
                       ? "Sudah kebagian di putaran ini"
-                      : isBookedForNext
-                      ? `Siap bertugas Pekan ke-${nextWeek.weekNo}`
+                      : hasBooked
+                      ? `Terjadwal Pekan ke-${m.bookedForWeek}`
                       : "Menunggu giliran absen"}
                   </div>
                 </div>
@@ -341,10 +358,10 @@ export default function App() {
                     {loadingId === m._id ? "..." : "Absen"}
                   </button>
 
-                  {!bookedNextWeek && completedCount < 5 && (
+                  {!hasBooked && nextAvailableWeek && (
                     <button
                       disabled={loadingId === m._id}
-                      onClick={() => handleBook(m._id, m.name, nextWeek.weekNo)}
+                      onClick={() => handleBook(m._id, m.name, nextAvailableWeek)}
                       style={{
                         background: "transparent",
                         color: "#2563eb",
@@ -356,7 +373,7 @@ export default function App() {
                         cursor: "pointer",
                       }}
                     >
-                      + Jatah Pekan #{nextWeek.weekNo}
+                      + Jatah Pekan #{nextAvailableWeek}
                     </button>
                   )}
                 </div>
@@ -369,7 +386,7 @@ export default function App() {
       {data.recentLogs.length > 0 && (
         <div>
           <div className="section-title">
-            <History size={14} color="#64748b" /> Riwayat Absensi
+            <History size={14} color="#64748b" /> Riwayat Absensi (3 Putaran Terakhir)
           </div>
           <div className="history-card">
             {data.recentLogs.map((log: any) => {
