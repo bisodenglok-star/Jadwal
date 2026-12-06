@@ -71,3 +71,26 @@ export const submitAbsen = mutation({
     }
   },
 });
+
+export const cancelAbsen = mutation({
+  args: {
+    memberId: v.id("members"),
+  },
+  handler: async (ctx, args) => {
+    const member = await ctx.db.get(args.memberId);
+    if (!member || !member.hasAttendedInCycle) return;
+
+    // 1. Kembalikan status anggota menjadi belum absen
+    await ctx.db.patch(member._id, {
+      hasAttendedInCycle: false,
+      lastAttendedAt: undefined,
+    });
+
+    // 2. Hapus riwayat absen terakhir milik anggota ini
+    const logs = await ctx.db.query("logs").order("desc").collect();
+    const lastMemberLog = logs.find((l) => l.memberName === member.name);
+    if (lastMemberLog) {
+      await ctx.db.delete(lastMemberLog._id);
+    }
+  },
+});
