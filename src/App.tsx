@@ -52,7 +52,7 @@ function cleanErrorMessage(err: any) {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"absen" | "kas" | "laporan">("absen");
+  const [activeTab, setActiveTab] = useState<"absen" | "laporan" | "kas">("absen");
   const data = useQuery(api.absensi.getDashboard);
   const initMembers = useMutation(api.absensi.initMembers);
   const submitAbsen = useMutation(api.absensi.submitAbsen);
@@ -146,7 +146,7 @@ export default function App() {
 
       <header className="header">
         <div>
-          <h1>{activeTab === "absen" ? "Absensi Pekanan" : activeTab === "kas" ? "Kas Iuran 10K" : "Laporan Umum"}</h1>
+          <h1>{activeTab === "absen" ? "Absensi Pekanan" : activeTab === "laporan" ? "Laporan Umum" : "Kas Iuran 10K"}</h1>
           <p style={{ display: "flex", alignItems: "center", gap: "5px", marginTop: "4px", fontWeight: 600, color: "#059669" }}>
             <Calendar size={14} /> Pekan ke-{todayWeek.weekNo} ({todayWeek.monthName})
           </p>
@@ -247,19 +247,18 @@ export default function App() {
         </>
       )}
 
-      {activeTab === "kas" && <KasTab currentWeek={todayWeek.weekNo} currentYear={todayWeek.year} onError={(msg) => setPopupMsg(msg)} />}
       {activeTab === "laporan" && <LaporanTab currentWeek={todayWeek.weekNo} currentYear={todayWeek.year} absenLogs={data.recentLogs || []} />}
+      {activeTab === "kas" && <KasTab currentWeek={todayWeek.weekNo} currentYear={todayWeek.year} onError={(msg) => setPopupMsg(msg)} />}
 
-      {/* Navigasi Bawah 3 Tab */}
       <nav style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "white", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-around", padding: "10px 0 14px", zIndex: 50, boxShadow: "0 -4px 15px rgba(0,0,0,0.04)" }}>
         <button onClick={() => setActiveTab("absen")} style={{ background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: activeTab === "absen" ? "#059669" : "#94a3b8", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}>
           <Calendar size={20} /> Jadwal
         </button>
-        <button onClick={() => setActiveTab("kas")} style={{ background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: activeTab === "kas" ? "#059669" : "#94a3b8", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}>
-          <Wallet size={20} /> Kas 10K
-        </button>
         <button onClick={() => setActiveTab("laporan")} style={{ background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: activeTab === "laporan" ? "#059669" : "#94a3b8", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}>
           <FileText size={20} /> Laporan
+        </button>
+        <button onClick={() => setActiveTab("kas")} style={{ background: "none", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: activeTab === "kas" ? "#059669" : "#94a3b8", fontWeight: 700, fontSize: "11px", cursor: "pointer" }}>
+          <Wallet size={20} /> Kas 10K
         </button>
       </nav>
     </div>
