@@ -5,7 +5,7 @@ import { Lock, Unlock, CheckSquare, Square, PlusCircle, ChevronLeft, ChevronRigh
 
 const api = anyApi;
 
-// Mengambil tanggal tepat hari Ahad (Minggu) pada pekan ISO tersebut
+// Menghitung tanggal hari Ahad yang sebenarnya dari Tahun & Pekan yang dipilih
 function getSundayDateLabel(year: number, week: number) {
   const jan4 = new Date(Date.UTC(year, 0, 4));
   const dayNum = jan4.getUTCDay() || 7;
@@ -21,6 +21,7 @@ function getSundayDateLabel(year: number, week: number) {
 }
 
 export default function KasTab({ currentWeek, currentYear, onError }: { currentWeek: number; currentYear: number; onError: (msg: string) => void }) {
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedWeek, setSelectedWeek] = useState(currentWeek);
   const [auth, setAuth] = useState<{ user: string; pass: string } | null>(null);
   const [userInput, setUserInput] = useState("");
@@ -29,7 +30,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
   const [expTitle, setExpTitle] = useState("");
   const [expAmount, setExpAmount] = useState("");
 
-  const data = useQuery(api.kas.getKasData, { year: currentYear, weekNumber: selectedWeek });
+  const data = useQuery(api.kas.getKasData, { year: selectedYear, weekNumber: selectedWeek });
   const checkLogin = useMutation(api.kas.checkLogin);
   const toggleDue = useMutation(api.kas.toggleDue);
   const setInitialBalance = useMutation(api.kas.setInitialBalance);
@@ -38,7 +39,25 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
 
   if (!data) return <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>Memuat data kas...</div>;
 
-  const sundayLabel = `Ahad, ${getSundayDateLabel(currentYear, selectedWeek)}`;
+  const sundayLabel = `Ahad, ${getSundayDateLabel(selectedYear, selectedWeek)}`;
+
+  const handlePrevWeek = () => {
+    if (selectedWeek === 1) {
+      setSelectedYear((y) => y - 1);
+      setSelectedWeek(52);
+    } else {
+      setSelectedWeek((w) => w - 1);
+    }
+  };
+
+  const handleNextWeek = () => {
+    if (selectedWeek >= 52) {
+      setSelectedYear((y) => y + 1);
+      setSelectedWeek(1);
+    } else {
+      setSelectedWeek((w) => w + 1);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +106,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
       {/* Centang Iuran 10k Per Ahad */}
       <div className="progress-card" style={{ marginBottom: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", background: "#f8fafc", padding: "8px 10px", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-          <button onClick={() => setSelectedWeek((w) => Math.max(1, w - 1))} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
+          <button onClick={handlePrevWeek} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronLeft size={16} />
           </button>
           <div style={{ textAlign: "center" }}>
@@ -95,10 +114,10 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
               {sundayLabel}
             </div>
             <div style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
-              Pekan ke-{selectedWeek} · Rp 10.000
+              Pekan ke-{selectedWeek} · Tahun {selectedYear}
             </div>
           </div>
-          <button onClick={() => setSelectedWeek((w) => Math.min(53, w + 1))} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
+          <button onClick={handleNextWeek} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -115,7 +134,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <button
                     onClick={() => {
-                      const val = prompt(`Setel tanda terakhir bayar untuk ${m.name} (tanpa masuk laporan/saldo):`, m.lastPaidInfo || sundayLabel);
+                      const val = prompt(`Setel tanda terakhir bayar untuk ${m.name} (tanpa masuk laporan/saldo):`, sundayLabel);
                       if (val !== null) setLastPaidSilent({ username: auth.user, password: auth.pass, memberId: m._id, infoText: val });
                     }}
                     style={{ fontSize: "10px", background: "white", border: "1px solid #cbd5e1", borderRadius: "6px", padding: "4px 6px", color: "#475569", cursor: "pointer" }}
@@ -123,7 +142,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
                     Tandai Awal
                   </button>
                   <button
-                    onClick={() => toggleDue({ username: auth.user, password: auth.pass, memberId: m._id, memberName: m.name, year: currentYear, weekNumber: selectedWeek })}
+                    onClick={() => toggleDue({ username: auth.user, password: auth.pass, memberId: m._id, memberName: m.name, year: selectedYear, weekNumber: selectedWeek })}
                     style={{ background: "none", border: "none", cursor: "pointer", color: isPaid ? "#059669" : "#94a3b8", display: "flex", alignItems: "center" }}
                   >
                     {isPaid ? <CheckSquare size={24} /> : <Square size={24} />}
