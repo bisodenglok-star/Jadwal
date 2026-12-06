@@ -1,28 +1,53 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { anyApi } from "convex/server";
-import { Lock, Unlock, CheckSquare, Square, PlusCircle, ChevronLeft, ChevronRight, Settings } from "lucide-react";
+import { Lock, Unlock, CheckSquare, Square, PlusCircle, ChevronLeft, ChevronRight, Settings, Calendar, X } from "lucide-react";
 
 const api = anyApi;
 
-// Menghitung tanggal hari Ahad yang sebenarnya dari Tahun & Pekan yang dipilih
-function getSundayDateLabel(year: number, week: number) {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const dayNum = jan4.getUTCDay() || 7;
-  const mondayWeek1 = new Date(jan4.getTime() - (dayNum - 1) * 86400000);
-  const sunday = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 86400000 + 6 * 86400000);
-
-  return sunday.toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+function getCurrentSundayUtc() {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const day = wib.getUTCDay();
+  const diffToSunday = day === 0 ? 0 : 7 - day;
+  return Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate() + diffToSunday);
 }
 
-export default function KasTab({ currentWeek, currentYear, onError }: { currentWeek: number; currentYear: number; onError: (msg: string) => void }) {
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [selectedWeek, setSelectedWeek] = useState(currentWeek);
+function getIsoWeekAndYear(sundayUtcMs: number) {
+  const d = new Date(sundayUtcMs);
+  d.setUTCDate(d.getUTCDate() - 3);
+  const isoYear = d.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return { isoYear, weekNo };
+}
+
+// Mengambil semua tanggal hari Ahad dalam 1 tahun dikelompokkan per bulan
+function getSundaysByMonth(year: number) {
+  const months: { monthName: string; sundays: { ms: number; label: string; weekNo: number }[] }[] = [];
+  for (let m = 0; m < 12; m++) {
+    const monthName = new Date(Date.UTC(year, m, 1)).toLocaleDateString("id-ID", { month: "long", timeZone: "UTC" });
+    const sundays: { ms: number; label: string; weekNo: number }[] = [];
+    const daysInMonth = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dt = new Date(Date.UTC(year, m, day));
+      if (dt.getUTCDay() === 0) {
+        const ms = dt.getTime();
+        const { weekNo } = getIsoWeekAndYear(ms);
+        const label = dt.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+        sundays.push({ ms, label: `Ahad, ${label}`, weekNo });
+      }
+    }
+    months.push({ monthName, sundays });
+  }
+  return months;
+}
+
+export default function KasTab({ onError }: { currentWeek?: number; currentYear?: number; onError: (msg: string) => void }) {
+  const [selectedSundayMs, setSelectedSundayMs] = useState(getCurrentSundayUtc);
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => new Date(getCurrentSundayUtc()).getUTCFullYear());
+
   const [auth, setAuth] = useState<{ user: string; pass: string } | null>(null);
   const [userInput, setUserInput] = useState("");
   const [passInput, setPassInput] = useState("");
@@ -30,7 +55,9 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
   const [expTitle, setExpTitle] = useState("");
   const [expAmount, setExpAmount] = useState("");
 
-  const data = useQuery(api.kas.getKasData, { year: selectedYear, weekNumber: selectedWeek });
+  const { isoYear, weekNo } = getIsoWeekAndYear(selectedSundayMs);
+
+  const data = useQuery(api.kas.getKasData, { year: isoYear, weekNumber: weekNo });
   const checkLogin = useMutation(api.kas.checkLogin);
   const toggleDue = useMutation(api.kas.toggleDue);
   const setInitialBalance = useMutation(api.kas.setInitialBalance);
@@ -39,25 +66,13 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
 
   if (!data) return <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>Memuat data kas...</div>;
 
-  const sundayLabel = `Ahad, ${getSundayDateLabel(selectedYear, selectedWeek)}`;
-
-  const handlePrevWeek = () => {
-    if (selectedWeek === 1) {
-      setSelectedYear((y) => y - 1);
-      setSelectedWeek(52);
-    } else {
-      setSelectedWeek((w) => w - 1);
-    }
-  };
-
-  const handleNextWeek = () => {
-    if (selectedWeek >= 52) {
-      setSelectedYear((y) => y + 1);
-      setSelectedWeek(1);
-    } else {
-      setSelectedWeek((w) => w + 1);
-    }
-  };
+  const dateText = new Date(selectedSundayMs).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const sundayLabel = `Ahad, ${dateText}`;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,10 +104,62 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
   }
 
   const paidNames = new Set(data.weekDues.map((d: any) => d.memberName));
-
+  const monthsData = showPicker ? getSundaysByMonth(pickerYear) : [];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      {/* Info Saldo & Logout */}
+      {/* Pop-up Pilih Pekan Berdasarkan Bulan */}
+      {showPicker && (
+        <div onClick={() => setShowPicker(false)} style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", zIndex: 999 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "white", borderRadius: "24px", padding: "20px", maxWidth: "400px", width: "100%", maxHeight: "80vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 35px rgba(0,0,0,0.2)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+              <h3 style={{ fontSize: "16px", fontWeight: 800, color: "#064e3b" }}>Pilih Pekan per Bulan</h3>
+              <button onClick={() => setShowPicker(false)} style={{ background: "#f1f5f9", border: "none", borderRadius: "50%", width: "30px", height: "30px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Navigasi Tahun di dalam Pop-up */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#ecfdf5", padding: "8px 12px", borderRadius: "12px", marginBottom: "14px" }}>
+              <button onClick={() => setPickerYear((y) => y - 1)} style={{ border: "none", background: "white", borderRadius: "8px", padding: "5px 8px", cursor: "pointer" }}><ChevronLeft size={16} /></button>
+              <span style={{ fontWeight: 800, color: "#064e3b", fontSize: "15px" }}>Tahun {pickerYear}</span>
+              <button onClick={() => setPickerYear((y) => y + 1)} style={{ border: "none", background: "white", borderRadius: "8px", padding: "5px 8px", cursor: "pointer" }}><ChevronRight size={16} /></button>
+            </div>
+
+            {/* Daftar Bulan & Hari Ahad */}
+            <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px", paddingRight: "4px" }}>
+              {monthsData.map((m) => (
+                <div key={m.monthName} style={{ borderBottom: "1px solid #f1f5f9", paddingBottom: "10px" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: "6px" }}>{m.monthName}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {m.sundays.map((s) => {
+                      const isActive = s.ms === selectedSundayMs;
+                      return (
+                        <button
+                          key={s.ms}
+                          onClick={() => { setSelectedSundayMs(s.ms); setShowPicker(false); }}
+                          style={{
+                            background: isActive ? "#059669" : "#f8fafc",
+                            color: isActive ? "white" : "#1e293b",
+                            border: isActive ? "1px solid #059669" : "1px solid #e2e8f0",
+                            borderRadius: "10px",
+                            padding: "6px 10px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {s.label} <span style={{ opacity: 0.75, fontSize: "10px" }}>(#{s.weekNo})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="banner done" style={{ marginBottom: 0, justifyContent: "space-between", alignItems: "center" }}>
         <div>
           <p style={{ fontSize: "12px", opacity: 0.9 }}>Total Saldo Kas Saat Ini</p>
@@ -103,21 +170,26 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
         </button>
       </div>
 
-      {/* Centang Iuran 10k Per Ahad */}
       <div className="progress-card" style={{ marginBottom: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", background: "#f8fafc", padding: "8px 10px", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-          <button onClick={handlePrevWeek} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
+          <button onClick={() => setSelectedSundayMs((ms) => ms - 7 * 86400000)} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronLeft size={16} />
           </button>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontWeight: 800, fontSize: "14px", color: "#064e3b" }}>
-              {sundayLabel}
+
+          {/* Klik Bagian Tengah untuk Buka Pop-up Pilih Bulan */}
+          <button
+            onClick={() => { setPickerYear(new Date(selectedSundayMs).getUTCFullYear()); setShowPicker(true); }}
+            style={{ background: "none", border: "none", cursor: "pointer", textAlign: "center", padding: "2px 8px" }}
+          >
+            <div style={{ fontWeight: 800, fontSize: "14px", color: "#064e3b", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}>
+              <Calendar size={14} color="#059669" /> {sundayLabel}
             </div>
             <div style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
-              Pekan ke-{selectedWeek} · Tahun {selectedYear}
+              Pekan ke-{weekNo} · Ketuk untuk pilih bulan
             </div>
-          </div>
-          <button onClick={handleNextWeek} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
+          </button>
+
+          <button onClick={() => setSelectedSundayMs((ms) => ms + 7 * 86400000)} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -142,7 +214,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
                     Tandai Awal
                   </button>
                   <button
-                    onClick={() => toggleDue({ username: auth.user, password: auth.pass, memberId: m._id, memberName: m.name, year: selectedYear, weekNumber: selectedWeek })}
+                    onClick={() => toggleDue({ username: auth.user, password: auth.pass, memberId: m._id, memberName: m.name, year: isoYear, weekNumber: weekNo })}
                     style={{ background: "none", border: "none", cursor: "pointer", color: isPaid ? "#059669" : "#94a3b8", display: "flex", alignItems: "center" }}
                   >
                     {isPaid ? <CheckSquare size={24} /> : <Square size={24} />}
@@ -154,7 +226,6 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
         </div>
       </div>
 
-      {/* Catat Uang Keluar */}
       <div className="progress-card" style={{ marginBottom: 0 }}>
         <div className="section-title"><PlusCircle size={14} color="#dc2626" /> Catat Uang Keluar</div>
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -177,7 +248,6 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
         </div>
       </div>
 
-      {/* Atur Saldo Awal */}
       <div className="progress-card" style={{ marginBottom: 0 }}>
         <div className="section-title"><Settings size={14} /> Atur Saldo Awal Kas (Saat Ini: Rp {data.initialBalance.toLocaleString("id-ID")})</div>
         <div style={{ display: "flex", gap: "8px" }}>
