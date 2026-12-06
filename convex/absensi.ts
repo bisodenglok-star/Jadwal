@@ -1,15 +1,27 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
+// Mengambil stempel waktu awal pekan (Senin 00:00 WIB) dari sebuah timestamp
+function getMondayStartWIB(timestamp: number) {
+  const wibOffset = 7 * 60 * 60 * 1000;
+  const d = new Date(timestamp + wibOffset);
+  const day = d.getUTCDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  d.setUTCDate(d.getUTCDate() - diffToMonday);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.getTime() - wibOffset;
+}
+
 export const getDashboard = query({
   handler: async (ctx) => {
     const members = await ctx.db.query("members").collect();
     const recentLogs = await ctx.db.query("logs").order("desc").take(12);
     const latestLog = recentLogs[0] || null;
 
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    // Cek apakah absen terakhir dilakukan pada pekan kalender yang sama (Senin - Minggu WIB)
+    const currentMonday = getMondayStartWIB(Date.now());
     const isThisWeekDone = latestLog
-      ? Date.now() - latestLog.timestamp < sevenDaysMs
+      ? getMondayStartWIB(latestLog.timestamp) === currentMonday
       : false;
 
     return { members, latestLog, isThisWeekDone, recentLogs };
@@ -80,13 +92,11 @@ export const cancelAbsen = mutation({
     const member = await ctx.db.get(args.memberId);
     if (!member || !member.hasAttendedInCycle) return;
 
-    // 1. Kembalikan status anggota menjadi belum absen
     await ctx.db.patch(member._id, {
       hasAttendedInCycle: false,
       lastAttendedAt: undefined,
     });
 
-    // 2. Hapus riwayat absen terakhir milik anggota ini
     const logs = await ctx.db.query("logs").order("desc").collect();
     const lastMemberLog = logs.find((l) => l.memberName === member.name);
     if (lastMemberLog) {
