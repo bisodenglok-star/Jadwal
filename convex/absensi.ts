@@ -1,149 +1,157 @@
-import { query, mutation } from "./_generated/server";
-import { v } from "convex/values";
+import { useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { anyApi } from "convex/server";
+import {
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  Users,
+  History,
+  Sparkles,
+  RotateCcw,
+  Calendar,
+  BookmarkCheck,
+  Lock,
+} from "lucide-react";
+import "./index.css";
 
-function getMondayStartWIB(timestamp: number) {
-  const wibOffset = 7 * 60 * 60 * 1000;
-  const d = new Date(timestamp + wibOffset);
-  const day = d.getUTCDay();
-  const diffToMonday = day === 0 ? 6 : day - 1;
-  d.setUTCDate(d.getUTCDate() - diffToMonday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.getTime() - wibOffset;
+const api = anyApi;
+
+const AVATAR_COLORS = [
+  "linear-gradient(135deg, #3b82f6, #2563eb)",
+  "linear-gradient(135deg, #8b5cf6, #7c3aed)",
+  "linear-gradient(135deg, #ec4899, #db2777)",
+  "linear-gradient(135deg, #10b981, #059669)",
+  "linear-gradient(135deg, #f59e0b, #d97706)",
+  "linear-gradient(135deg, #06b6d4, #0891b2)",
+];
+
+function getInitials(name: string) {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
 }
 
-export const getDashboard = query({
-  handler: async (ctx) => {
-    const members = await ctx.db.query("members").collect();
-    // Ambil maksimal 18 riwayat terbaru (3 putaran penuh)
-    const recentLogs = await ctx.db.query("logs").order("desc").take(18);
-    const latestLog = recentLogs[0] || null;
+function getCalendarWeek(timestamp: number) {
+  const date = new Date(timestamp);
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const monthName = date.toLocaleDateString("id-ID", { month: "short", year: "numeric" });
+  return { weekNo, monthName };
+}
 
-    const currentMonday = getMondayStartWIB(Date.now());
-    const isThisWeekDone = latestLog
-      ? getMondayStartWIB(latestLog.timestamp) === currentMonday
-      : false;
+export default function App() {
+  const data = useQuery(api.absensi.getDashboard);
+  const initMembers = useMutation(api.absensi.initMembers);
+  const submitAbsen = useMutation(api.absensi.submitAbsen);
+  const cancelAbsen = useMutation(api.absensi.cancelAbsen);
+  const bookWeek = useMutation(api.absensi.bookWeek);
+  const cancelBook = useMutation(api.absensi.cancelBook);
 
-    return { members, latestLog, isThisWeekDone, recentLogs };
-  },
-});
+  const [note, setNote] = useState("");
+  const [loadingId, setLoadingId] = useState<string | null>(null);
 
-export const initMembers = mutation({
-  handler: async (ctx) => {
-    const existing = await ctx.db.query("members").collect();
-    if (existing.length > 0) return;
+  const now = Date.now();
+  const todayWeek = getCalendarWeek(now);
 
-    const names = ["Mas Mir", "Mas Is", "Mbak El", "Saya", "Dek Za", "Dek Na"];
-    for (const name of names) {
-      await ctx.db.insert("members", {
-        name,
-        hasAttendedInCycle: false,
-      });
-    }
-  },
-});
-
-export const submitAbsen = mutation({
-  args: {
-    memberId: v.id("members"),
-    note: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const member = await ctx.db.get(args.memberId);
-    if (!member) throw new Error("Anggota tidak ditemukan");
-    if (member.hasAttendedInCycle) {
-      throw new Error(`${member.name} sudah absen di putaran ini!`);
-    }
-
-    const now = Date.now();
-    const recentLogs = await ctx.db.query("logs").order("desc").take(18);
-    const allMembers = await ctx.db.query("members").collect();
-    const completedBefore = allMembers.filter((m) => m.hasAttendedInCycle).length;
-
-    // Hitung nomor putaran berdasarkan log terakhir agar tetap naik meski log lama dihapus
-    const lastCycle = recentLogs[0]?.cycleNumber || 1;
-    const currentCycle = completedBefore === 0 && recentLogs.length > 0 ? lastCycle + 1 : lastCycle;
-
-    await ctx.db.insert("logs", {
-      memberName: member.name,
-      cycleNumber: currentCycle,
-      note: args.note,
-      timestamp: now,
-    });
-
-    await ctx.db.patch(member._id, {
-      hasAttendedInCycle: true,
-      lastAttendedAt: now,
-      bookedForWeek: undefined,
-    });
-
-    // AUTO-CLEANUP: Hapus riwayat lama jika total lebih dari 18 catatan (3 putaran)
-    const allLogsAsc = await ctx.db.query("logs").order("asc").collect();
-    if (allLogsAsc.length > 18) {
-      const toDelete = allLogsAsc.slice(0, allLogsAsc.length - 18);
-      for (const oldLog of toDelete) {
-        await ctx.db.delete(oldLog._id);
-      }
-    }
-
-    // Cek apakah semua (6 orang) sudah lengkap di putaran ini
-    const isCycleComplete = allMembers.every((m) =>
-      m._id === member._id ? true : m.hasAttendedInCycle
+  if (data === undefined) {
+    return (
+      <div className="app-container" style={{ textAlign: "center", paddingTop: "100px", color: "#64748b" }}>
+        Memuat jadwal tim...
+      </div>
     );
+  }
 
-    if (isCycleComplete) {
-      for (const m of allMembers) {
-        await ctx.db.patch(m._id, { hasAttendedInCycle: false, bookedForWeek: undefined });
-      }
+  if (data.members.length === 0) {
+    return (
+      <div className="app-container" style={{ textAlign: "center", paddingTop: "80px" }}>
+        <Users size={48} color="#059669" style={{ margin: "0 auto 16px" }} />
+        <h1 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "8px" }}>Setup Awal Tim</h1>
+        <p style={{ fontSize: "14px", color: "#64748b", marginBottom: "24px" }}>
+          Masukkan 6 anggota tim ke database untuk memulai putaran.
+        </p>
+        <button onClick={() => initMembers()} className="btn-absen" style={{ padding: "14px 28px", fontSize: "15px" }}>
+          Mulai Data 6 Anggota
+        </button>
+      </div>
+    );
+  }
+
+  const completedCount = data.members.filter((m: any) => m.hasAttendedInCycle).length;
+  const remainingCount = data.members.length - completedCount;
+  const progressPercent = Math.round((completedCount / data.members.length) * 100);
+
+  const lastLogCycle = data.recentLogs?.[0]?.cycleNumber || 1;
+  const currentCycle = completedCount === 0 && (data.recentLogs?.length || 0) > 0 ? lastLogCycle + 1 : lastLogCycle;
+
+  const startOffset = data.isThisWeekDone ? 1 : 0;
+  const upcomingWeeks: number[] = [];
+  for (let i = startOffset; i < startOffset + remainingCount; i++) {
+    upcomingWeeks.push(getCalendarWeek(now + i * 7 * 24 * 60 * 60 * 1000).weekNo);
+  }
+
+  const bookedWeeksSet = new Set(
+    data.members.map((m: any) => m.bookedForWeek).filter((w: any) => typeof w === "number")
+  );
+  const nextAvailableWeek = upcomingWeeks.find((w) => !bookedWeeksSet.has(w));
+
+  const bookedList = data.members
+    .filter((m: any) => typeof m.bookedForWeek === "number" && !m.hasAttendedInCycle)
+    .sort((a: any, b: any) => a.bookedForWeek - b.bookedForWeek);
+
+  const bookedThisWeek = data.members.find((m: any) => m.bookedForWeek === todayWeek.weekNo);
+
+  const handleAbsen = async (memberId: any, name: string) => {
+    if (!confirm(`Konfirmasi absen Pekan ke-${todayWeek.weekNo} atas nama ${name}?`)) return;
+    setLoadingId(memberId);
+    try {
+      await submitAbsen({ memberId, note: note.trim() || undefined });
+      setNote("");
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoadingId(null);
     }
-  },
-});
+  };
 
-export const cancelAbsen = mutation({
-  args: {
-    memberId: v.id("members"),
-  },
-  handler: async (ctx, args) => {
-    const member = await ctx.db.get(args.memberId);
-    if (!member || !member.hasAttendedInCycle) return;
-
-    await ctx.db.patch(member._id, {
-      hasAttendedInCycle: false,
-      lastAttendedAt: undefined,
-    });
-
-    const logs = await ctx.db.query("logs").order("desc").collect();
-    const lastMemberLog = logs.find((l) => l.memberName === member.name);
-    if (lastMemberLog) {
-      await ctx.db.delete(lastMemberLog._id);
+  const handleCancel = async (memberId: any, name: string) => {
+    if (!confirm(`Batalkan absen atas nama ${name}?`)) return;
+    setLoadingId(memberId);
+    try {
+      await cancelAbsen({ memberId });
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoadingId(null);
     }
-  },
-});
+  };
 
-export const bookWeek = mutation({
-  args: {
-    memberId: v.id("members"),
-    targetWeek: v.number(),
-  },
-  handler: async (ctx, args) => {
-    const allMembers = await ctx.db.query("members").collect();
-    const alreadyBooked = allMembers.find((m) => m.bookedForWeek === args.targetWeek);
-    if (alreadyBooked) {
-      throw new Error(`Pekan ke-${args.targetWeek} sudah diambil oleh ${alreadyBooked.name}!`);
+  const handleBook = async (memberId: any, name: string, targetWeek: number) => {
+    if (!confirm(`Ambil jatah (booking) untuk Pekan ke-${targetWeek} atas nama ${name}?`)) return;
+    setLoadingId(memberId);
+    try {
+      await bookWeek({ memberId, targetWeek });
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoadingId(null);
     }
+  };
 
-    await ctx.db.patch(args.memberId, {
-      bookedForWeek: args.targetWeek,
-    });
-  },
-});
-
-export const cancelBook = mutation({
-  args: {
-    memberId: v.id("members"),
-  },
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.memberId, {
-      bookedForWeek: undefined,
-    });
-  },
-});
+  const handleCancelBook = async (memberId: any, name: string) => {
+    if (!confirm(`Batalkan booking jatah atas nama ${name}?`)) return;
+    setLoadingId(memberId);
+    try {
+      await cancelBook({ memberId });
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoadingId(null);
+    }
+  };
