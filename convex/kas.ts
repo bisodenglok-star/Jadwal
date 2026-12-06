@@ -26,7 +26,7 @@ function getSundayDateLabel(year: number, week: number) {
 }
 
 export const checkLogin = mutation({
-  args: { username: string, password: string },
+  args: { username: v.string(), password: v.string() },
   handler: async (_, args) => {
     verifyAdmin(args.username, args.password);
     return true;
