@@ -1,23 +1,8 @@
 import { useQuery } from "convex/react";
 import { anyApi } from "convex/server";
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Users, CalendarCheck } from "lucide-react";
+import { Wallet, ArrowUpCircle, Users, CalendarCheck } from "lucide-react";
 
 const api = anyApi;
-
-function getSundayDateLabel(year: number, week: number) {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const dayNum = jan4.getUTCDay() || 7;
-  const mondayWeek1 = new Date(jan4.getTime() - (dayNum - 1) * 86400000);
-  const sunday = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 86400000 + 6 * 86400000);
-
-  const dateStr = sunday.toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return `Ahad, ${dateStr}`;
-}
 
 export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { currentWeek: number; currentYear: number; absenLogs: any[] }) {
   const kas = useQuery(api.kas.getKasData, { year: currentYear, weekNumber: currentWeek });
@@ -47,7 +32,7 @@ export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { cu
         </div>
       </div>
 
-      {/* Status Terakhir Bayar 6 Anggota (Umum) */}
+      {/* Status Terakhir Bayar 6 Anggota */}
       <div>
         <div className="section-title"><Users size={14} color="#059669" /> Status Terakhir Bayar Iuran</div>
         <div className="history-card">
@@ -62,26 +47,7 @@ export default function LaporanTab({ currentWeek, currentYear, absenLogs }: { cu
         </div>
       </div>
 
-      {/* Riwayat Uang Masuk & Keluar */}
-      <div>
-        <div className="section-title"><ArrowDownCircle size={14} color="#059669" /> Riwayat Iuran Masuk Terbaru</div>
-        <div className="history-card">
-          {kas.recentDues.length === 0 ? (
-            <div className="history-item" style={{ color: "#94a3b8", fontSize: "13px" }}>Belum ada transaksi baru</div>
-          ) : (
-            kas.recentDues.map((d: any) => (
-              <div key={d._id} className="history-item">
-                <div>
-                  <span className="history-name">{d.memberName}</span>
-                  <span className="cycle-tag">{getSundayDateLabel(d.year, d.weekNumber)}</span>
-                </div>
-                <span style={{ fontSize: "13px", fontWeight: 700, color: "#059669" }}>+Rp {d.amount.toLocaleString("id-ID")}</span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
+      {/* Riwayat Uang Keluar */}
       <div>
         <div className="section-title"><ArrowUpCircle size={14} color="#dc2626" /> Riwayat Uang Keluar</div>
         <div className="history-card">
