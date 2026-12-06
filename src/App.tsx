@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Calendar,
   BookmarkCheck,
+  Lock,
 } from "lucide-react";
 import "./index.css";
 
@@ -89,20 +90,17 @@ export default function App() {
   const lastLogCycle = data.recentLogs?.[0]?.cycleNumber || 1;
   const currentCycle = completedCount === 0 && (data.recentLogs?.length || 0) > 0 ? lastLogCycle + 1 : lastLogCycle;
 
-  // Hitung daftar pekan mendatang yang bisa di-booking dalam sisa putaran ini
   const startOffset = data.isThisWeekDone ? 1 : 0;
   const upcomingWeeks: number[] = [];
   for (let i = startOffset; i < startOffset + remainingCount; i++) {
     upcomingWeeks.push(getCalendarWeek(now + i * 7 * 24 * 60 * 60 * 1000).weekNo);
   }
 
-  // Cari pekan kosong berikutnya yang belum di-booking siapa pun
   const bookedWeeksSet = new Set(
     data.members.map((m: any) => m.bookedForWeek).filter((w: any) => typeof w === "number")
   );
   const nextAvailableWeek = upcomingWeeks.find((w) => !bookedWeeksSet.has(w));
 
-  // Daftar semua anggota yang sudah booking pekan mendatang (diurutkan berdasarkan nomor pekan)
   const bookedList = data.members
     .filter((m: any) => typeof m.bookedForWeek === "number" && !m.hasAttendedInCycle)
     .sort((a: any, b: any) => a.bookedForWeek - b.bookedForWeek);
@@ -157,6 +155,7 @@ export default function App() {
       setLoadingId(null);
     }
   };
+
   return (
     <div className="app-container">
       <header className="header">
@@ -183,7 +182,7 @@ export default function App() {
                 day: "numeric",
                 month: "short",
               })}
-              .
+              . Absen baru dibuka Senin depan.
             </p>
           </div>
         </div>
@@ -203,54 +202,17 @@ export default function App() {
         </div>
       )}
 
-      {/* Daftar Jadwal Booking Mendatang (Multi-Pekan) */}
       {bookedList.length > 0 && (
-        <div
-          style={{
-            background: "#eff6ff",
-            border: "1px solid #bfdbfe",
-            borderRadius: "16px",
-            padding: "13px 16px",
-            marginBottom: "18px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "10px",
-          }}
-        >
+        <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "16px", padding: "13px 16px", marginBottom: "18px", display: "flex", flexDirection: "column", gap: "10px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", fontWeight: 800, color: "#1e3a8a", textTransform: "uppercase" }}>
             <BookmarkCheck size={16} color="#2563eb" /> Jadwal Booking Terencana
           </div>
           {bookedList.map((b: any) => (
-            <div
-              key={b._id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                background: "white",
-                padding: "8px 12px",
-                borderRadius: "10px",
-                border: "1px solid #dbeafe",
-              }}
-            >
+            <div key={b._id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "white", padding: "8px 12px", borderRadius: "10px", border: "1px solid #dbeafe" }}>
               <div style={{ fontSize: "13px", color: "#1e293b" }}>
-                <span style={{ fontWeight: 700, color: "#2563eb" }}>Pekan #{b.bookedForWeek}</span> —{" "}
-                <strong>{b.name}</strong>
+                <span style={{ fontWeight: 700, color: "#2563eb" }}>Pekan #{b.bookedForWeek}</span> — <strong>{b.name}</strong>
               </div>
-              <button
-                disabled={loadingId === b._id}
-                onClick={() => handleCancelBook(b._id, b.name)}
-                style={{
-                  background: "#fef2f2",
-                  color: "#dc2626",
-                  border: "1px solid #fecaca",
-                  padding: "4px 8px",
-                  borderRadius: "7px",
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
+              <button disabled={loadingId === b._id} onClick={() => handleCancelBook(b._id, b.name)} style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", padding: "4px 8px", borderRadius: "7px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
                 Batal
               </button>
             </div>
@@ -269,16 +231,17 @@ export default function App() {
           <div className="progress-bar-fill" style={{ width: `${progressPercent}%` }} />
         </div>
       </div>
-
-      <div className="note-box">
-        <input
-          type="text"
-          className="note-input"
-          placeholder={`Tulis catatan opsional Pekan ke-${todayWeek.weekNo}...`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </div>
+      {!data.isThisWeekDone && (
+        <div className="note-box">
+          <input
+            type="text"
+            className="note-input"
+            placeholder={`Tulis catatan opsional Pekan ke-${todayWeek.weekNo}...`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      )}
 
       <div className="section-title">
         <Sparkles size={14} color="#059669" /> Status Anggota Putaran Ini
@@ -298,16 +261,7 @@ export default function App() {
                   <div className="member-name" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     {m.name}
                     {hasBooked && (
-                      <span
-                        style={{
-                          fontSize: "10px",
-                          background: isBookedForNow ? "#fef3c7" : "#dbeafe",
-                          color: isBookedForNow ? "#b45309" : "#1d4ed8",
-                          padding: "2px 6px",
-                          borderRadius: "6px",
-                          fontWeight: 700,
-                        }}
-                      >
+                      <span style={{ fontSize: "10px", background: isBookedForNow ? "#fef3c7" : "#dbeafe", color: isBookedForNow ? "#b45309" : "#1d4ed8", padding: "2px 6px", borderRadius: "6px", fontWeight: 700 }}>
                         {isBookedForNow ? "Jatah Pekan Ini" : `Booking Pekan #${m.bookedForWeek}`}
                       </span>
                     )}
@@ -331,47 +285,28 @@ export default function App() {
                     disabled={loadingId === m._id}
                     onClick={() => handleCancel(m._id, m.name)}
                     title="Batalkan absen"
-                    style={{
-                      background: "#fee2e2",
-                      color: "#dc2626",
-                      border: "none",
-                      padding: "6px 8px",
-                      borderRadius: "10px",
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "3px",
-                    }}
+                    style={{ background: "#fee2e2", color: "#dc2626", border: "none", padding: "6px 8px", borderRadius: "10px", fontSize: "11px", fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "3px" }}
                   >
                     <RotateCcw size={12} /> Batal
                   </button>
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "5px" }}>
-                  <button
-                    disabled={loadingId === m._id}
-                    onClick={() => handleAbsen(m._id, m.name)}
-                    className="btn-absen"
-                  >
-                    {loadingId === m._id ? "..." : "Absen"}
-                  </button>
+                  {data.isThisWeekDone ? (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "11px", fontWeight: 600, color: "#94a3b8", background: "#f1f5f9", padding: "5px 9px", borderRadius: "8px" }}>
+                      <Lock size={12} /> Pekan Terisi
+                    </span>
+                  ) : (
+                    <button disabled={loadingId === m._id} onClick={() => handleAbsen(m._id, m.name)} className="btn-absen">
+                      {loadingId === m._id ? "..." : "Absen"}
+                    </button>
+                  )}
 
                   {!hasBooked && nextAvailableWeek && (
                     <button
                       disabled={loadingId === m._id}
                       onClick={() => handleBook(m._id, m.name, nextAvailableWeek)}
-                      style={{
-                        background: "transparent",
-                        color: "#2563eb",
-                        border: "1px solid #bfdbfe",
-                        padding: "4px 8px",
-                        borderRadius: "8px",
-                        fontSize: "10px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
+                      style={{ background: "transparent", color: "#2563eb", border: "1px solid #bfdbfe", padding: "4px 8px", borderRadius: "8px", fontSize: "10px", fontWeight: 700, cursor: "pointer" }}
                     >
                       + Jatah Pekan #{nextAvailableWeek}
                     </button>
