@@ -10,8 +10,23 @@ function verifyAdmin(username: string, password: string) {
   }
 }
 
+function getSundayDateLabel(year: number, week: number) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const dayNum = jan4.getUTCDay() || 7;
+  const mondayWeek1 = new Date(jan4.getTime() - (dayNum - 1) * 86400000);
+  const sunday = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 86400000 + 6 * 86400000);
+
+  const dateStr = sunday.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `Ahad, ${dateStr}`;
+}
+
 export const checkLogin = mutation({
-  args: { username: v.string(), password: v.string() },
+  args: { username: string, password: string },
   handler: async (_, args) => {
     verifyAdmin(args.username, args.password);
     return true;
@@ -70,7 +85,6 @@ export const setInitialBalance = mutation({
   },
 });
 
-// Setel tanda terakhir bayar TANPA masuk laporan & TANPA menambah saldo
 export const setLastPaidSilent = mutation({
   args: {
     username: v.string(),
@@ -86,7 +100,6 @@ export const setLastPaidSilent = mutation({
   },
 });
 
-// Centang bayar iuran resmi Rp 10.000 (masuk saldo, laporan, & otomatis update info terakhir bayar)
 export const toggleDue = mutation({
   args: {
     username: v.string(),
@@ -108,21 +121,17 @@ export const toggleDue = mutation({
     if (found) {
       await ctx.db.delete(found._id);
     } else {
-      const now = Date.now();
       await ctx.db.insert("dues", {
         memberName: args.memberName,
         weekNumber: args.weekNumber,
         year: args.year,
         amount: 10000,
-        paidAt: now,
+        paidAt: Date.now(),
       });
 
-      const dateStr = new Date(now).toLocaleDateString("id-ID", {
-        day: "numeric",
-        month: "short",
-      });
+      const sundayLabel = getSundayDateLabel(args.year, args.weekNumber);
       await ctx.db.patch(args.memberId, {
-        lastPaidInfo: `Pekan #${args.weekNumber} (${dateStr})`,
+        lastPaidInfo: sundayLabel,
       });
     }
   },
