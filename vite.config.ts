@@ -8,9 +8,6 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}']
-      },
       manifest: {
         id: '/',
         name: 'Absensi Pekanan Tim',
@@ -24,21 +21,16 @@ export default defineConfig({
         scope: '/',
         icons: [
           {
-            src: 'https://githubusercontent.com',
-            sizes: '72x72',
-            type: 'image/png'
-          },
-          {
-            src: 'https://wikimedia.org',
+            src: '/api/icon?size=192',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'https://wikimedia.org',
+            src: '/api/icon?size=512',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'maskable'
           }
         ]
       }
