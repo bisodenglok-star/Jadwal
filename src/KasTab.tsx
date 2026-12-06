@@ -1,9 +1,22 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { anyApi } from "convex/server";
-import { Lock, Unlock, CheckSquare, Square, PlusCircle, Trash2, ChevronLeft, ChevronRight, Settings } from "lucide-react";
+import { Lock, Unlock, CheckSquare, Square, PlusCircle, ChevronLeft, ChevronRight, Settings } from "lucide-react";
 
 const api = anyApi;
+
+// Menghitung rentang tanggal Senin - Minggu dari nomor pekan ISO
+function getWeekDateRange(year: number, week: number) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const dayNum = jan4.getUTCDay() || 7;
+  const mondayWeek1 = new Date(jan4.getTime() - (dayNum - 1) * 86400000);
+  const start = new Date(mondayWeek1.getTime() + (week - 1) * 7 * 86400000);
+  const end = new Date(start.getTime() + 6 * 86400000);
+
+  const fmtStart = start.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+  const fmtEnd = end.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `${fmtStart} – ${fmtEnd}`;
+}
 
 export default function KasTab({ currentWeek, currentYear, onError }: { currentWeek: number; currentYear: number; onError: (msg: string) => void }) {
   const [selectedWeek, setSelectedWeek] = useState(currentWeek);
@@ -20,16 +33,17 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
   const setInitialBalance = useMutation(api.kas.setInitialBalance);
   const setLastPaidSilent = useMutation(api.kas.setLastPaidSilent);
   const addExpense = useMutation(api.kas.addExpense);
-  const deleteExpense = useMutation(api.kas.deleteExpense);
 
   if (!data) return <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>Memuat data kas...</div>;
+
+  const weekRangeLabel = getWeekDateRange(currentYear, selectedWeek);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await checkLogin({ username: userInput, password: passInput });
       setAuth({ user: userInput, pass: passInput });
-    } catch (err: any) {
+    } catch {
       onError("Username atau Password bendahara salah!");
     }
   };
@@ -68,14 +82,21 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
         </button>
       </div>
 
-      {/* Centang Iuran 10k Per Pekan */}
+      {/* Centang Iuran 10k Per Pekan dengan Tanggal Kalender */}
       <div className="progress-card" style={{ marginBottom: 0 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-          <button onClick={() => setSelectedWeek((w) => Math.max(1, w - 1))} style={{ border: "1px solid #e2e8f0", background: "#f8fafc", borderRadius: "8px", padding: "5px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", background: "#f8fafc", padding: "8px 10px", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <button onClick={() => setSelectedWeek((w) => Math.max(1, w - 1))} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronLeft size={16} />
           </button>
-          <span style={{ fontWeight: 800, fontSize: "14px", color: "#064e3b" }}>Iuran Pekan ke-{selectedWeek} (Rp 10.000)</span>
-          <button onClick={() => setSelectedWeek((w) => Math.min(53, w + 1))} style={{ border: "1px solid #e2e8f0", background: "#f8fafc", borderRadius: "8px", padding: "5px" }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ fontWeight: 800, fontSize: "14px", color: "#064e3b" }}>
+              Pekan ke-{selectedWeek} ({weekRangeLabel})
+            </div>
+            <div style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
+              Iuran Rp 10.000 / anggota
+            </div>
+          </div>
+          <button onClick={() => setSelectedWeek((w) => Math.min(53, w + 1))} style={{ border: "1px solid #cbd5e1", background: "white", borderRadius: "8px", padding: "6px", cursor: "pointer" }}>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -92,7 +113,7 @@ export default function KasTab({ currentWeek, currentYear, onError }: { currentW
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <button
                     onClick={() => {
-                      const val = prompt(`Setel tanda terakhir bayar untuk ${m.name} (tanpa masuk laporan/saldo):`, m.lastPaidInfo || `Pekan #${selectedWeek}`);
+                      const val = prompt(`Setel tanda terakhir bayar untuk ${m.name} (tanpa masuk laporan/saldo):`, m.lastPaidInfo || `Pekan #${selectedWeek} (${weekRangeLabel})`);
                       if (val !== null) setLastPaidSilent({ username: auth.user, password: auth.pass, memberId: m._id, infoText: val });
                     }}
                     style={{ fontSize: "10px", background: "white", border: "1px solid #cbd5e1", borderRadius: "6px", padding: "4px 6px", color: "#475569", cursor: "pointer" }}
