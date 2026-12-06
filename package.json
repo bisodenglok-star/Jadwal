@@ -8,6 +8,7 @@
     "build": "npx convex deploy --cmd 'vite build'"
   },
   "dependencies": {
+    "@vercel/og": "^0.6.2",
     "convex": "^1.17.0",
     "lucide-react": "^0.454.0",
     "react": "^18.3.1",
